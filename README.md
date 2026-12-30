@@ -9,7 +9,7 @@ A lightweight, dependency-free Manifest V3 browser extension that dismisses intr
 - Detects recurring login prompts as Instagram updates the page, without continuous polling.
 - Restores scrolling and interaction when a dismissed prompt leaves the page locked.
 - Keeps ordinary public post and reel links usable on profile grids.
-- One-click toolbar toggle: a gray camera with a green check means enabled; a gray camera alone means disabled.
+- One-click toolbar toggle: an Instagram-gradient camera with a green check means enabled; a gray camera alone means disabled.
 - Leaves dedicated login pages, unrelated dialogs, menus, and normal browser link behavior alone.
 
 ## Installation
@@ -35,7 +35,7 @@ The extension is enabled by default. Click the toolbar icon to enable or disable
 | Enabled | Disabled |
 | :---: | :---: |
 | <img src="icons/on-48.png" width="32" alt="Enabled"> | <img src="icons/off-48.png" width="32" alt="Disabled"> |
-| Gray camera + green check | Gray camera |
+| Instagram-gradient camera + green check | Gray camera |
 
 ## How it works
 
