@@ -12,19 +12,19 @@
   let cleanInert = new WeakSet();
   let enabled = false;
   let frame = null;
-  const authWords = /\b(log\s*in|sign\s*in|sign\s*up|join instagram|see more on instagram)\b|войти|вход|зарегистрир|регистрац|больше.*instagram/i;
+  const authWords = /\b(log\s*in|sign\s*in|sign\s*up|join instagram|see more on instagram)\b|\u0432\u043e\u0439\u0442\u0438|\u0432\u0445\u043e\u0434|\u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440|\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446|\u0431\u043e\u043b\u044c\u0448\u0435.*instagram/i;
   const authLink = 'a[href*="/accounts/login"],a[href*="/accounts/signup"],a[href*="/accounts/emailsignup"]';
   function isAuthPrompt(el) {
     // Preserve post viewers, menus, and unrelated dialogs.
     const text = (el.innerText || el.textContent || '').trim();
     const authButton = [...el.querySelectorAll('button,[role="button"]')].some(button =>
-      /^(log\s*in|sign\s*in|sign\s*up|войти|вход|зарегистрироваться|создать аккаунт)$/i.test(button.textContent.trim()));
-    const upsell = /continue watching|more photos, videos, and ways to connect|продолжить просмотр/i.test(text);
+      /^(log\s*in|sign\s*in|sign\s*up|\u0432\u043e\u0439\u0442\u0438|\u0432\u0445\u043e\u0434|\u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c\u0441\u044f|\u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0430\u043a\u043a\u0430\u0443\u043d\u0442)$/i.test(button.textContent.trim()));
+    const upsell = /continue watching|more photos, videos, and ways to connect|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440/i.test(text);
     if (authButton && upsell) return true;
     if (el.querySelector('article,time,a[href*="/p/"],a[href*="/reel/"]')) return false;
     if (!text || text.length > 5000 || (!authButton && !authWords.test(text))) return false;
     return authButton || Boolean(el.querySelector(authLink + ',input[type="password"]')) ||
-      /see more on instagram|log in to (continue|see)|войдите.*(продолж|смотр)|войти в instagram/i.test(text);
+      /see more on instagram|log in to (continue|see)|\u0432\u043e\u0439\u0434\u0438\u0442\u0435.*(\u043f\u0440\u043e\u0434\u043e\u043b\u0436|\u0441\u043c\u043e\u0442\u0440)|\u0432\u043e\u0439\u0442\u0438 \u0432 instagram/i.test(text);
   }
   function set(el, prop, value) {
     const current = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
@@ -97,7 +97,7 @@
     return [...document.querySelectorAll('[' + marker + ']')].some(el =>
       el.matches('[role="dialog"],[aria-modal="true"]') ||
       el.querySelector('[role="dialog"],[aria-modal="true"]') ||
-      /continue watching|more photos, videos, and ways to connect|see photos, videos and more|see more on instagram|log in to (continue|see)|войдите.*(продолж|смотр)|продолжить просмотр/i.test(el.textContent));
+      /continue watching|more photos, videos, and ways to connect|see photos, videos and more|see more on instagram|log in to (continue|see)|\u0432\u043e\u0439\u0434\u0438\u0442\u0435.*(\u043f\u0440\u043e\u0434\u043e\u043b\u0436|\u0441\u043c\u043e\u0442\u0440)|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440/i.test(el.textContent));
   }
   function reconcileBackdrops(active) {
     for (const el of document.querySelectorAll('[' + backdropMarker + ']')) {
@@ -132,7 +132,7 @@
     // Some login nags are fixed overlays without dialog semantics.
     const triggers = [...document.querySelectorAll(authLink),
       ...[...document.querySelectorAll('button,[role="button"]')].filter(el =>
-        /^(log\s*in|sign\s*in|sign\s*up|войти|вход|зарегистрироваться|создать аккаунт)$/i.test(el.textContent.trim()))];
+        /^(log\s*in|sign\s*in|sign\s*up|\u0432\u043e\u0439\u0442\u0438|\u0432\u0445\u043e\u0434|\u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c\u0441\u044f|\u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0430\u043a\u043a\u0430\u0443\u043d\u0442)$/i.test(el.textContent.trim()))];
     for (const link of triggers) {
       let el = link.parentElement;
       for (let depth = 0; el && el !== document.body && depth < 14; depth++, el = el.parentElement) {
