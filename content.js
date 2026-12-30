@@ -4,9 +4,11 @@
   const style = document.createElement('style');
   style.textContent = `[${marker}] { display: none !important; pointer-events: none !important; }`;
   const edits = new Map();
+  const inertEdits = new Map();
+  let cleanStyles = new WeakMap();
+  let cleanInert = new WeakSet();
   let enabled = false;
-  let queued = false;
-  let heartbeat;
+  let frame = null;
   const authWords = /\b(log\s*in|sign\s*in|sign\s*up|join instagram|see more on instagram)\b|войти|вход|зарегистрир|регистрац|больше.*instagram/i;
   const authLink = 'a[href*="/accounts/login"],a[href*="/accounts/signup"],a[href*="/accounts/emailsignup"]';
   function isAuthPrompt(el) {
@@ -22,27 +24,58 @@
       /see more on instagram|log in to (continue|see)|войдите.*(продолж|смотр)|войти в instagram/i.test(text);
   }
   function set(el, prop, value) {
+    const current = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
     let saved = edits.get(el);
     if (!saved) edits.set(el, saved = new Map());
-    if (!saved.has(prop)) saved.set(prop, [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
-    if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== 'important')
-      el.style.setProperty(prop, value, 'important');
+    const previous = saved.get(prop);
+    if (previous && current[0] === previous.applied && current[1] === 'important') return;
+    if (current[0] === value && current[1] === 'important') return;
+    // Keep the latest site-owned value if Instagram rewrites a repaired property.
+    saved.set(prop, {before: current, applied: value});
+    el.style.setProperty(prop, value, 'important');
   }
-  function restore() {
-    for (const [el, saved] of edits) for (const [prop, [value, priority]] of saved) {
+  function rememberCleanPage() {
+    // Capture only when neither a login prompt nor a genuine modal is present.
+    cleanStyles = new WeakMap();
+    cleanInert = new WeakSet(document.querySelectorAll('[inert]'));
+    for (const el of [document.documentElement, document.body]) {
+      if (!el) continue;
+      cleanStyles.set(el, new Map(['overflow-y', 'pointer-events', 'position'].map(prop =>
+        [prop, [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]])));
+    }
+  }
+  function isLock(prop, value) {
+    return (prop === 'overflow-y' && (value === 'hidden' || value === 'clip')) ||
+      (prop === 'pointer-events' && value === 'none') || (prop === 'position' && value === 'fixed');
+  }
+  function releaseScroll(restoreLocks = true) {
+    for (const [el, saved] of edits) for (const [prop, {before, applied}] of saved) {
+      // Do not overwrite newer site-owned changes.
+      if (el.style.getPropertyValue(prop) !== applied || el.style.getPropertyPriority(prop) !== 'important') continue;
+      const [value, priority] = !restoreLocks && isLock(prop, before[0])
+        ? (cleanStyles.get(el)?.get(prop) ?? ['', '']) : before;
       if (value) el.style.setProperty(prop, value, priority);
       else el.style.removeProperty(prop);
     }
     edits.clear();
+    for (const [el, value] of inertEdits) {
+      if (el.isConnected && !el.hasAttribute('inert') && (restoreLocks || cleanInert.has(el))) el.setAttribute('inert', value);
+    }
+    inertEdits.clear();
+  }
+  function clearHidden() {
+    document.querySelectorAll('[' + marker + ']').forEach(el => el.removeAttribute(marker));
+    releaseScroll();
   }
   function scan() {
-    queued = false;
+    frame = null;
     if (!enabled) return;
     if (!style.isConnected) (document.head || document.documentElement).append(style);
     // Never remove the dedicated login page: the user may deliberately open it.
-    if (/^\/accounts\//.test(location.pathname)) {
-      document.querySelectorAll(`[${marker}]`).forEach(el => el.removeAttribute(marker));
-      restore();
+    if (/^\/accounts(?:\/|$)/.test(location.pathname)) {
+      clearHidden();
+      cleanStyles = new WeakMap();
+      cleanInert = new WeakSet();
       return;
     }
     // React can reuse the same portal for a post viewer after a login nag.
@@ -64,12 +97,12 @@
     }
     let found = false;
     for (const el of candidates) {
-      if (!isAuthPrompt(el)) continue;
+      if (el === document.body || el === document.documentElement || !isAuthPrompt(el)) continue;
       let target = el;
       // Hide a containing backdrop only if it contains no page or other dialog.
       for (let i = 0; i < 10 && target.parentElement; i++) {
         const parent = target.parentElement;
-        if (parent === document.body || parent.querySelector('main,article,header,nav')) break;
+        if (parent === document.body || parent === document.documentElement || parent.querySelector('main,article,header,nav')) break;
         if (parent.querySelectorAll('[role="dialog"],[aria-modal="true"]').length > 1) break;
         // Instagram puts the dimmer beside the dialog inside static wrappers.
         // Climb the isolated portal even when those wrappers aren't fixed.
@@ -91,29 +124,43 @@
       }
       // Modal libraries can mark the underlying page inert.
       for (const el of document.querySelectorAll('[inert]')) {
-        if (!el.closest(`[${marker}]`)) { el.removeAttribute('inert'); el.setAttribute('data-ig-popup-toggle-inert', ''); }
+        if (!el.closest('[' + marker + ']')) {
+          inertEdits.set(el, el.getAttribute('inert'));
+          el.removeAttribute('inert');
+        }
       }
-    } else restore();
+      for (const el of inertEdits.keys()) if (!el.isConnected) inertEdits.delete(el);
+      for (const el of edits.keys()) if (!el.isConnected) edits.delete(el);
+    } else {
+      // A naturally dismissed prompt must not re-lock the page. A different
+      // modal, however, owns its locks and needs them back.
+      releaseScroll(otherDialog);
+      if (!otherDialog) rememberCleanPage();
+    }
   }
   function schedule() {
-    if (!enabled || queued) return;
-    queued = true;
-    requestAnimationFrame(scan);
+    if (!enabled || frame !== null) return;
+    // Coalesce React mutation bursts into one pass before the next paint.
+    frame = requestAnimationFrame(scan);
   }
   function toggle(value) {
+    if (enabled === value) return;
     enabled = value;
-    clearInterval(heartbeat);
     if (enabled) {
-      observer.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style','class','inert','role','aria-modal','href']});
-      // Covers delayed Load More responses, CSS animations, and SPA navigation.
-      heartbeat = setInterval(schedule, 1000);
+      observer.observe(document.documentElement, {
+        subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['style', 'class', 'inert', 'role', 'aria-modal',
+          'aria-hidden', 'hidden', 'href', 'type', marker]
+      });
+      // Handle a nag that already exists when enabled; future work is event-driven.
       scan();
-    }
-    else {
+    } else {
       observer.disconnect();
-      document.querySelectorAll(`[${marker}]`).forEach(el => el.removeAttribute(marker));
-      document.querySelectorAll('[data-ig-popup-toggle-inert]').forEach(el => {el.setAttribute('inert', ''); el.removeAttribute('data-ig-popup-toggle-inert');});
-      restore();
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      clearHidden();
+      cleanStyles = new WeakMap();
+      cleanInert = new WeakSet();
       style.remove();
     }
   }
@@ -123,6 +170,15 @@
   });
   chrome.storage.local.get('enabled').then(({enabled = true}) => toggle(enabled));
   addEventListener('popstate', schedule);
+  addEventListener('hashchange', schedule);
   addEventListener('pageshow', schedule);
+  addEventListener('resize', schedule);
+  // The Navigation API also covers same-document pushState/replaceState.
+  globalThis.navigation?.addEventListener('currententrychange', schedule);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) schedule();
+  });
+  document.addEventListener('transitionend', schedule, true);
+  document.addEventListener('animationend', schedule, true);
   document.addEventListener('click', schedule, true);
 })();
