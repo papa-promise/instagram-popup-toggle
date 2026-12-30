@@ -1,7 +1,10 @@
 async function badge() {
   const {enabled = true} = await chrome.storage.local.get('enabled');
-  await chrome.action.setBadgeText({text: enabled ? 'ON' : 'OFF'});
-  await chrome.action.setBadgeBackgroundColor({color: enabled ? '#16794b' : '#666666'});
+  const state = enabled ? 'on' : 'off';
+  const path = Object.fromEntries([16, 24, 32, 48, 128].map(size => [size, 'icons/' + state + '-' + size + '.png']));
+  await chrome.action.setIcon({path});
+  await chrome.action.setBadgeText({text: ''});
+
   await chrome.action.setTitle({title: `Instagram Popup Toggle: ${enabled ? 'enabled' : 'disabled'}. Click to toggle.`});
 }
 chrome.runtime.onInstalled.addListener(badge);
