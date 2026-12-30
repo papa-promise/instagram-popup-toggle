@@ -6,7 +6,8 @@ Instagram Popup Toggle is a dependency-free Chromium Manifest V3 extension for d
 
 - `manifest.json`: extension metadata, permissions, site scope, and entry points.
 - `content.js`: event-driven DOM observation, prompt recognition, reversible UI changes, and ordinary public link handling.
-- `background.js`: toolbar toggle, local storage, and icon state.
+- `background.js`: toolbar toggle, local storage, and per-tab icon state.
+- `status.js`: Instagram-only messaging for toolbar state.
 - `icons/`: PNG toolbar and extension icons.
 
 ## Changes and testing
