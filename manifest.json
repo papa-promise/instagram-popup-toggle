@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram Popup Toggle",
+  "version": "1.2.0",
+  "description": "Hides login prompts and restores scrolling on public Instagram pages.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Instagram Popup Toggle: enable or disable"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*",
+        "https://instagram.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
