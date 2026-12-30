@@ -227,5 +227,28 @@
   });
   document.addEventListener('transitionend', schedule, true);
   document.addEventListener('animationend', schedule, true);
+  // Public profile grids contain real post permalinks. Instagram intercepts
+  // ordinary clicks on those links to reopen the hidden signup prompt instead
+  // of following the public URL. Restore ordinary link navigation only while
+  // a positively detected login overlay is hidden; leave modified clicks,
+  // other controls, genuine dialogs and dedicated login routes alone.
+  function followPublicPost(event) {
+    if (!enabled || !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !/^\/[\w.]+(?:\/(?:reels|tagged))?\/?$/i.test(location.pathname) ||
+        /^\/(?:accounts|explore|direct|reels|p|reel)(?:\/|$)/i.test(location.pathname) ||
+        !hasLoginOverlay()) return;
+    if ([...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')].some(el =>
+      !el.closest('[' + marker + ']') && getComputedStyle(el).display !== 'none' && el.getClientRects().length)) return;
+    const link = event.composedPath().find(node => node instanceof HTMLAnchorElement && node.closest('main') && node.hasAttribute('href'));
+    if (!link || link.closest('[' + marker + ']') || link.hasAttribute('download') ||
+        (link.target && link.target.toLowerCase() !== '_self') || (!link.target && document.querySelector('base[target]')?.target.toLowerCase() && document.querySelector('base[target]').target.toLowerCase() !== '_self')) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin ||
+        !/^\/(?:[\w.]+\/)?(?:p|reel)\/[\w-]+\/?$/i.test(url.pathname)) return;
+    // Keep the browser's native hyperlink default action, without the page's click handler.
+    event.stopImmediatePropagation();
+  }
+  window.addEventListener('click', followPublicPost, true);
   document.addEventListener('click', schedule, true);
 })();
