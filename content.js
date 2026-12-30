@@ -1,8 +1,11 @@
 (() => {
   'use strict';
   const marker = 'data-ig-popup-toggle-hidden';
+  const backdropMarker = 'data-ig-popup-toggle-backdrop';
   const style = document.createElement('style');
-  style.textContent = `[${marker}] { display: none !important; pointer-events: none !important; }`;
+  style.textContent = `[${marker}] { display: none !important; pointer-events: none !important; }
+    [${backdropMarker}] { opacity: 0 !important; pointer-events: none !important; }
+    [${backdropMarker}] * { pointer-events: none !important; }`;
   const edits = new Map();
   const inertEdits = new Map();
   let cleanStyles = new WeakMap();
@@ -65,7 +68,46 @@
   }
   function clearHidden() {
     document.querySelectorAll('[' + marker + ']').forEach(el => el.removeAttribute(marker));
+    reconcileBackdrops(false);
     releaseScroll();
+  }
+  function fullViewport(el) {
+    const rect = el.getBoundingClientRect();
+    return rect.left <= 10 && rect.top <= 10 &&
+      rect.right >= innerWidth - 10 && rect.bottom >= innerHeight - 10;
+  }
+  function isOrphanBackdrop(el) {
+    // Instagram can mount an empty, independent dimmer portal beside the actual
+    // login dialog. Never hide a scrollview that contains real content.
+    if (!el.matches('#scrollview[aria-hidden="true"]') ||
+        el.parentElement?.parentElement !== document.body ||
+        el.textContent.trim() ||
+        el.querySelector('a,button,[role="button"],input,select,textarea,[tabindex],[contenteditable],form,main,article,header,nav,[role="dialog"],[aria-modal="true"],img,video,iframe') ||
+        getComputedStyle(el).position !== 'fixed') return false;
+    if (!fullViewport(el)) return false;
+    return [...el.querySelectorAll('div')].some(child => {
+      const css = getComputedStyle(child);
+      const tint = css.backgroundColor.match(/^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/);
+      return !child.childElementCount && css.position === 'fixed' && !!tint &&
+        Math.max(...tint.slice(1, 4).map(Number)) < 180 && Number(tint[4]) > 0 &&
+        Number(tint[4]) < 1 && fullViewport(child);
+    });
+  }
+  function hasLoginOverlay() {
+    return [...document.querySelectorAll('[' + marker + ']')].some(el =>
+      el.matches('[role="dialog"],[aria-modal="true"]') ||
+      el.querySelector('[role="dialog"],[aria-modal="true"]') ||
+      /continue watching|more photos, videos, and ways to connect|see photos, videos and more|see more on instagram|log in to (continue|see)|войдите.*(продолж|смотр)|продолжить просмотр/i.test(el.textContent));
+  }
+  function reconcileBackdrops(active) {
+    for (const el of document.querySelectorAll('[' + backdropMarker + ']')) {
+      if (!active || !isOrphanBackdrop(el)) el.removeAttribute(backdropMarker);
+    }
+    if (!active) return;
+    for (const el of document.querySelectorAll('#scrollview[aria-hidden="true"]')) {
+      if (!el.hasAttribute(backdropMarker) && isOrphanBackdrop(el))
+        el.setAttribute(backdropMarker, '');
+    }
   }
   function scan() {
     frame = null;
@@ -77,6 +119,10 @@
       cleanStyles = new WeakMap();
       cleanInert = new WeakSet();
       return;
+    }
+    // Reveal a backdrop portal if React has reused it for content.
+    for (const el of document.querySelectorAll('[' + backdropMarker + ']')) {
+      if (!isOrphanBackdrop(el)) el.removeAttribute(backdropMarker);
     }
     // React can reuse the same portal for a post viewer after a login nag.
     for (const el of document.querySelectorAll(`[${marker}]`)) {
@@ -115,6 +161,7 @@
     const hidden = document.querySelector(`[${marker}]`);
     const otherDialog = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')]
       .some(el => !el.closest(`[${marker}]`) && getComputedStyle(el).display !== 'none' && el.getClientRects().length);
+    reconcileBackdrops(!otherDialog && hasLoginOverlay());
     if ((found || hidden) && !otherDialog) {
       for (const el of [document.documentElement, document.body]) {
         if (!el) continue;
@@ -150,7 +197,7 @@
       observer.observe(document.documentElement, {
         subtree: true, childList: true, characterData: true, attributes: true,
         attributeFilter: ['style', 'class', 'inert', 'role', 'aria-modal',
-          'aria-hidden', 'hidden', 'href', 'type', marker]
+          'aria-hidden', 'hidden', 'href', 'type', 'id', 'tabindex', 'contenteditable', marker, backdropMarker]
       });
       // Handle a nag that already exists when enabled; future work is event-driven.
       scan();
